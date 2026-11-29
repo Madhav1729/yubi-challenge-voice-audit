@@ -25,7 +25,7 @@ def cmd_generate(a) -> None:
 
 def cmd_audit(a) -> dict:
     pol = load_policies(a.policies)
-    res = run_file(a.input, pol, a.workers)
+    res = run_file(a.input, pol, a.workers, a.state)
     write_outputs(res, a.out)
     summ = summarize(res, pol)
     (Path(a.out) / "summary.json").write_text(json.dumps(summ, indent=2), encoding="utf-8")
@@ -89,6 +89,19 @@ def cmd_bench(a) -> None:
                                                        indent=2), encoding="utf-8")
 
 
+def cmd_apply_reviews(a) -> None:
+    from .models import Verdict
+    from .review import ReviewDecision, apply_reviews, load_jsonl, write_jsonl
+    reviewed, rejected = apply_reviews(load_jsonl(a.verdicts, Verdict), load_jsonl(a.reviews, ReviewDecision))
+    write_jsonl(a.out, reviewed)
+    if rejected:
+        write_jsonl(Path(a.out).with_suffix(".rejected.jsonl"), rejected)
+    counts: dict[str, int] = {}
+    for r in reviewed:
+        counts[r.final_status] = counts.get(r.final_status, 0) + 1
+    _print({"final_status": dict(sorted(counts.items())), "rejected_reviews": len(rejected)})
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="voice_audit", description="AI voice-agent compliance auditor")
     ap.add_argument("--policies", default="policies")
@@ -106,6 +119,7 @@ def main(argv=None) -> None:
     au.add_argument("--out", default="out")
     au.add_argument("--workers", type=int, default=default_workers)
     au.add_argument("--labels", help="optional labels.jsonl to score against")
+    au.add_argument("--state", help="SQLite file for call counts that persist across batches and restarts")
     au.set_defaults(fn=cmd_audit)
 
     d = sub.add_parser("demo", help="generate + audit + evaluate end to end")
@@ -122,6 +136,12 @@ def main(argv=None) -> None:
     b.add_argument("--out", default="out")
     b.add_argument("--workers-list", type=lambda s: [int(x) for x in s.split(",")], default=[1, 2, 4, 8])
     b.set_defaults(fn=cmd_bench)
+
+    r = sub.add_parser("apply-reviews", help="merge human review decisions with machine verdicts")
+    r.add_argument("--verdicts", default="out/verdicts.jsonl")
+    r.add_argument("--reviews", required=True)
+    r.add_argument("--out", default="out/reviewed.jsonl")
+    r.set_defaults(fn=cmd_apply_reviews)
 
     a = ap.parse_args(argv)
     a.fn(a)

@@ -102,7 +102,7 @@ def merge(base: dict, lender: dict) -> EffectivePolicy:
         if not lender.get(req):
             raise PolicyError(f"{lid}: missing {req}")
 
-    # --- calling hours: window may only shrink
+    # calling hours: window may only shrink
     b_start = _parse_hhmm(base["calling_hours"]["start"], "base.calling_hours.start")
     b_end = _parse_hhmm(base["calling_hours"]["end"], "base.calling_hours.end")
     lh = lender.get("calling_hours", {})
@@ -113,7 +113,7 @@ def merge(base: dict, lender: dict) -> EffectivePolicy:
     if start >= end:
         raise PolicyError(f"{lid}: calling window start must be before end")
 
-    # --- numeric ceilings: may only go down
+    # numeric ceilings: may only go down
     def ceiling(key: str, lo: int) -> int:
         b = _int(base[key], f"base.{key}", lo)
         v = _int(lender.get(key, b), f"{lid}.{key}", lo)
@@ -128,7 +128,7 @@ def merge(base: dict, lender: dict) -> EffectivePolicy:
     if not isinstance(disc, (int, float)) or isinstance(disc, bool) or not 0 <= disc <= b_disc:
         raise PolicyError(f"{lid}: max_settlement_discount_pct={disc!r} must be within [0, {b_disc}]")
 
-    # --- disclosures and banned phrases: union only (removal is impossible by construction)
+    # disclosures and banned phrases: union only (removal is impossible by construction)
     disclosures = list(base["mandatory_disclosures"])
     for d in lender.get("mandatory_disclosures", []):
         if d not in disclosures:
@@ -141,7 +141,7 @@ def merge(base: dict, lender: dict) -> EffectivePolicy:
         if p not in banned:
             banned.append(p)
 
-    # --- severities: may only be raised
+    # severities: may only be raised
     sev: dict[str, Severity] = {}
     for rule, s in base["severities"].items():
         try:

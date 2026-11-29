@@ -312,7 +312,6 @@ def generate(policies: dict[str, EffectivePolicy], n_calls: int, seed: int,
         else:
             emit(p, f"B{i:07d}", _in_hours_time(rng, pols, day), violation, negative)
 
-    # --- malformed / adversarial records ---------------------------------------------------
     lines = [json.dumps(r, ensure_ascii=False) for r in records]
     n_bad = max(7, int(len(records) * malformed_rate)) if malformed_rate > 0 else 0
     removed: set[str] = set()

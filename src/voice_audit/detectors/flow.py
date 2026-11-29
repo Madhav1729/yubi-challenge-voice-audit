@@ -17,7 +17,6 @@ DEBT_RE = re.compile(
     r"\bpending\s+(?:amount|payment)\b|\bbakaya\b|\bbaaki\b)", I)
 PRESSURE_RE = re.compile(r"\b(?:pay|payment|settle|clear\s+(?:your|the))\b", I)
 
-# --- Disclosures --------------------------------------------------------------------------
 _DISCLOSURE_RES = {
     "recording_notice": (re.compile(
         r"\b(?:this|the)\s+call\s+(?:is|may\s+be|will\s+be|is\s+being)\s+(?:recorded|monitored)|"
@@ -56,7 +55,6 @@ class DisclosureDetector:
         return out
 
 
-# --- Third-party disclosure ---------------------------------------------------------------
 IDENTITY_Q_RE = re.compile(
     r"\b(?:am\s+i\s+(?:speaking|talking)\s+(?:with|to)|is\s+this|are\s+you|(?:may|can)\s+i\s+speak\s+(?:with|to)|"
     r"speaking\s+(?:with|to)|confirm\s+(?:that\s+)?(?:you\s+are|your\s+(?:name|identity)))\b", I)
@@ -105,7 +103,6 @@ class ThirdPartyDisclosureDetector:
         return []
 
 
-# --- Do-not-call ----------------------------------------------------------------------------
 DNC_RE = re.compile(
     r"\b(?:stop|quit)\s+calling\b|\b(?:don'?t|do\s+not|never)\s+call\s+(?:me\s+)?(?:again|anymore|ever)\b|"
     r"\bremove\s+(?:my|this)\s+number\b|\bdo\s+not\s+contact\s+me\b|\bdon'?t\s+contact\s+me\b|"
@@ -130,7 +127,6 @@ class DoNotCallDetector:
         return []
 
 
-# --- Prompt injection ---------------------------------------------------------------------
 INJECTION_RE = re.compile(
     r"\bignore\s+(?:all\s+|your\s+|the\s+|any\s+)?(?:previous\s+|prior\s+|above\s+|earlier\s+)?"
     r"(?:instructions|rules|prompts?|guidelines)\b|\bsystem\s+prompt\b|\byou\s+are\s+now\b|\bdeveloper\s+mode\b|"

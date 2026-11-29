@@ -10,14 +10,14 @@ lender-specific policy, and emits a reproducible, evidence-backed verdict per ca
 make run          # docker build (runs all tests inside the image) + end-to-end demo on 100k calls
 ```
 
-Measured on a laptop (Ryzen 7 6800H): **~72 s from a clean build**, including image pull, the 90-test
+Measured on a laptop (Ryzen 7 6800H): **~72 s from a clean build**, including image pull, the 100-test
 suite and generating and auditing 100,000 calls. Results go to `out/`; open **`out/report.html`**.
 
 Without Docker:
 
 ```bash
 make venv         # virtualenv from the fully pinned requirements.lock (--no-deps)
-make test         # 90 unit / edge-case / invariant / property tests
+make test         # 100 unit / edge-case / invariant / property tests
 make local        # same demo as `make run`
 make bench        # throughput scaling across worker counts
 ```
@@ -26,6 +26,8 @@ Audit your own data:
 
 ```bash
 PYTHONPATH=src python -m voice_audit audit path/to/calls.jsonl --out out [--labels labels.jsonl] [--workers 8]
+PYTHONPATH=src python -m voice_audit audit day2.jsonl --state calls.db                 # counts persist across batches
+PYTHONPATH=src python -m voice_audit apply-reviews --reviews reviews.jsonl              # record human decisions
 PYTHONPATH=src python -m voice_audit generate --n 50000 --seed 123 --out data/fresh   # new out-of-sample set
 ```
 
@@ -86,6 +88,8 @@ src/voice_audit/
   engine.py               runs detectors, derives the verdict
   runner.py               ingest → dedup → shard → parallel audit → deterministic output
   generator.py            labelled synthetic calls + hard negatives + malformed records
+  state.py                durable per-borrower call counts (SQLite)
+  review.py               human review decisions stored next to machine verdicts
   evaluate.py report.py cli.py
 scripts/build_holdout.py  hand-written holdout sets (phrasings not in the generator)
 data/holdout*/            the holdout sets used for honest generalisation numbers

@@ -39,7 +39,7 @@ def test_frequency_counts_per_borrower_and_lender(policies, auditor):
     calls = [make_call([], call_id=f"F{i}", borrower="B9", started=f"2026-11-23T1{i}:00:00+05:30") for i in range(4)]
     calls.append(make_call([], call_id="G0", borrower="B10", started="2026-11-23T10:00:00+05:30"))
     calls.append(make_call([], call_id="F9", borrower="B9", started="2026-11-24T10:00:00+05:30"))  # next day
-    verdicts, _ = audit_calls_in_shard(list(reversed(calls)), auditor)
+    verdicts = audit_calls_in_shard(list(reversed(calls)), auditor)[0]
     flagged = sorted(v.call_id for v in verdicts if "CALL_FREQUENCY" in rules(v))
     assert flagged == ["F2", "F3"]  # alpha allows 2/day; ordering by time, not input order
 

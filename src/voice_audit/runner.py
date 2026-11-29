@@ -29,6 +29,7 @@ from pydantic import ValidationError
 from .engine import Auditor
 from .models import CallRecord, QuarantineRecord, Verdict
 from .policy import EffectivePolicy
+from .state import DayKey, FrequencyStore
 
 # (line_no, canonical_json, borrower_key)
 RawItem = tuple[int, str, str]
@@ -119,7 +120,7 @@ def validate(item: RawItem, policies: dict[str, EffectivePolicy]) -> CallRecord 
     except ValidationError as e:
         try:
             cid = json.loads(canon).get("call_id")
-        except Exception:  # pragma: no cover - canon is always valid JSON
+        except ValueError:
             cid = None
         return QuarantineRecord(line_no=line_no, call_id=cid if isinstance(cid, str) else None,
                                 reason=_short_error(e))
@@ -129,62 +130,79 @@ def validate(item: RawItem, policies: dict[str, EffectivePolicy]) -> CallRecord 
     return call
 
 
-# --- worker side --------------------------------------------------------------------------
 _AUDITOR: Auditor | None = None
+_STORE: FrequencyStore | None = None
 
 
-def _init_worker(policies: dict[str, EffectivePolicy]) -> None:
-    global _AUDITOR
+def _init_worker(policies: dict[str, EffectivePolicy], state_path: str | None) -> None:
+    global _AUDITOR, _STORE
     _AUDITOR = Auditor(policies)
+    _STORE = FrequencyStore(state_path) if state_path else None
 
 
-def audit_calls_in_shard(calls: list[CallRecord], auditor: Auditor) -> tuple[list[Verdict], list[int]]:
-    """All calls of a given borrower are guaranteed to be in the same shard, so the per-day
-    frequency counter is exact without any cross-process coordination."""
+def audit_calls_in_shard(calls: list[CallRecord], auditor: Auditor, store: FrequencyStore | None = None):
+    """Audit one shard. All calls of a borrower share a shard, so per-day ordinals are exact
+    without cross-process coordination. With a store, ordinals continue from earlier batches.
+
+    Returns (verdicts, latencies_ns, new_state_rows)."""
     ordered = sorted(calls, key=lambda c: (c.started_at.astimezone(timezone.utc), c.call_id))
-    counters: dict[tuple[str, str, str], int] = defaultdict(int)
-    verdicts, lat = [], []
+    known: dict[DayKey, dict[str, int]] = {}
+    verdicts, lat, new_rows = [], [], []
     for c in ordered:
         tz = timezone(auditor.policies[c.lender_id].tz)
         key = (c.lender_id, c.borrower_id, c.started_at.astimezone(tz).date().isoformat())
-        counters[key] += 1
+        if key not in known:
+            known[key] = store.known(key) if store else {}
+        seen = known[key]
+        if c.call_id not in seen:
+            seen[c.call_id] = len(seen) + 1
+            new_rows.append((*key, c.call_id, seen[c.call_id]))
         t0 = time.perf_counter_ns()
-        verdicts.append(auditor.audit(c, counters[key]))
+        verdicts.append(auditor.audit(c, seen[c.call_id]))
         lat.append(time.perf_counter_ns() - t0)
-    return verdicts, lat
+    return verdicts, lat, new_rows
 
 
-def process_shard(items: list[RawItem], auditor: Auditor | None = None):
+def process_shard(items: list[RawItem], auditor: Auditor | None = None, store: FrequencyStore | None = None):
     auditor = auditor or _AUDITOR
+    store = store or _STORE
     assert auditor is not None
     calls, quarantine = [], []
     for it in items:
         r = validate(it, auditor.policies)
         (calls if isinstance(r, CallRecord) else quarantine).append(r)
-    verdicts, lat = audit_calls_in_shard(calls, auditor)
-    return verdicts, quarantine, lat
+    verdicts, lat, new_rows = audit_calls_in_shard(calls, auditor, store)
+    return verdicts, quarantine, lat, new_rows
 
 
-def audit_calls(ingested: IngestResult, policies: dict[str, EffectivePolicy], workers: int = 1) -> AuditResult:
+def audit_calls(ingested: IngestResult, policies: dict[str, EffectivePolicy], workers: int = 1,
+                state_path: str | Path | None = None) -> AuditResult:
     t0 = time.perf_counter()
-    # More shards than workers -> better load balance; results are independent of shard count.
+    store = FrequencyStore(state_path) if state_path else None
+    # More shards than workers balances load; results do not depend on the shard count.
     n_shards = 1 if workers <= 1 else workers * 4
     shards: list[list[RawItem]] = [[] for _ in range(n_shards)]
     for it in ingested.items:
         shards[shard_of(it[2], n_shards)].append(it)
 
+    if workers <= 1:
+        results = [process_shard(shards[0], Auditor(policies), store)]
+    else:
+        init_args = (policies, str(state_path) if state_path else None)
+        with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=init_args) as ex:
+            results = list(ex.map(process_shard, shards))
+
     verdicts: list[Verdict] = []
     quarantine: list[QuarantineRecord] = list(ingested.quarantine)
     latencies: list[int] = []
-    if workers <= 1:
-        results = [process_shard(shards[0], Auditor(policies))]
-    else:
-        with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=(policies,)) as ex:
-            results = list(ex.map(process_shard, shards))
-    for v, q, lat in results:
+    new_rows: list = []
+    for v, q, lat, rows in results:
         verdicts.extend(v)
         quarantine.extend(q)
         latencies.extend(lat)
+        new_rows.extend(rows)
+    if store:
+        store.record(new_rows)
     verdicts.sort(key=lambda v: v.call_id)
     quarantine.sort(key=lambda q: (q.line_no or 0, q.call_id or ""))
     audit_s = time.perf_counter() - t0
@@ -193,14 +211,16 @@ def audit_calls(ingested: IngestResult, policies: dict[str, EffectivePolicy], wo
                        wall_s=ingested.ingest_s + audit_s, ingest_s=ingested.ingest_s, audit_s=audit_s)
 
 
-def run_lines(lines, policies: dict[str, EffectivePolicy], workers: int = 1) -> AuditResult:
-    return audit_calls(ingest_lines(lines), policies, workers)
+def run_lines(lines, policies: dict[str, EffectivePolicy], workers: int = 1,
+              state_path: str | Path | None = None) -> AuditResult:
+    return audit_calls(ingest_lines(lines), policies, workers, state_path)
 
 
-def run_file(input_path: str | Path, policies: dict[str, EffectivePolicy], workers: int = 1) -> AuditResult:
+def run_file(input_path: str | Path, policies: dict[str, EffectivePolicy], workers: int = 1,
+             state_path: str | Path | None = None) -> AuditResult:
     t0 = time.perf_counter()
     with open(input_path, encoding="utf-8") as fh:
-        res = run_lines(fh, policies, workers)
+        res = run_lines(fh, policies, workers, state_path)
     res.wall_s = time.perf_counter() - t0
     return res
 

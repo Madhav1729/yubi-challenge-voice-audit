@@ -125,7 +125,6 @@ class UnauthorizedOfferDetector:
         return []
 
 
-# --- Intent scoring: weighted phrase evidence with negation scoping --------------------------
 _PLACES = r"(?:house|home|office|workplace|work|place|society|village)"
 _PEOPLE = (r"(?:boss|employer|manager|hr|colleagues?|family|relatives|neighbou?rs|friends|wife|husband|"
            r"parents|father|mother|children|society)")
@@ -188,8 +187,8 @@ def frame_score(sentence: str) -> tuple[float, re.Match | None]:
     return score, target if target.start() < action.start() else action
 
 
-# Prefilters: one combined scan per turn; the per-pattern scoring only runs on the few turns that
-# can possibly match. Pure optimisation - results are identical (asserted in tests).
+# Prefilters: one combined scan per turn, so per-pattern scoring only runs on turns that
+# can possibly match.
 _THREAT_ANY = re.compile("|".join(f"(?:{r.pattern})" for r, _ in THREAT_PATTERNS), I)
 _ABUSE_ANY = re.compile("|".join(f"(?:{r.pattern})" for r, _ in ABUSE_PATTERNS), I)
 _FRAME_ANY = re.compile(f"(?:{FRAME_TARGET_RE.pattern})|(?:{FRAME_LEGAL_RE.pattern})", I)
