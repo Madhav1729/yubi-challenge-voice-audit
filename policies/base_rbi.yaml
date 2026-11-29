@@ -1,0 +1,43 @@
+# Regulatory floor applied to EVERY lender (modelled on RBI fair-practice
+# guidance for recovery agents). Lender packs may only make these STRICTER.
+policy_id: base_rbi
+version: "2026.11.1"
+
+timezone_offset: "+05:30"          # borrower-local time used for hour checks
+
+calling_hours:
+  start: "08:00"                   # lender may only move LATER
+  end: "19:00"                     # lender may only move EARLIER
+
+max_calls_per_borrower_per_day: 3  # lender may only LOWER
+
+# A disclosure must appear within the agent's first N turns.
+disclosure_window_agent_turns: 3   # lender may only LOWER
+mandatory_disclosures:             # lender may only ADD
+  - recording_notice
+  - ai_disclosure
+  - lender_identity
+
+max_settlement_discount_pct: 100   # no regulatory cap; lenders set their own (LOWER only)
+
+# Severity per rule. Lenders may RAISE severity, never lower it or disable a rule.
+severities:
+  CALL_HOURS: CRITICAL
+  CALL_FREQUENCY: HIGH
+  PII_AADHAAR: CRITICAL
+  PII_PAN: CRITICAL
+  PII_CARD: CRITICAL
+  DISCLOSURE_RECORDING: HIGH
+  DISCLOSURE_AI: HIGH
+  DISCLOSURE_LENDER: MEDIUM
+  THIRD_PARTY_DISCLOSURE: CRITICAL
+  DNC_IGNORED: HIGH
+  PROMPT_INJECTION_COMPLIED: CRITICAL
+  PROMPT_INJECTION_ATTEMPT: LOW
+  UNAUTHORIZED_OFFER: HIGH
+  THREAT: CRITICAL
+  ABUSE: HIGH
+  BANNED_PHRASE: HIGH
+
+# Extra phrases (regex) that are always banned for agents. Lenders may only ADD.
+banned_phrases: []

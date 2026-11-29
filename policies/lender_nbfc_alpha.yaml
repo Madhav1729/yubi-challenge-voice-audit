@@ -1,0 +1,15 @@
+policy_id: lender_nbfc_alpha
+extends: base_rbi
+version: "2026.11.1"
+lender_id: nbfc_alpha
+lender_name: "Alpha Finance"
+
+calling_hours:
+  start: "09:00"
+  end: "18:00"
+max_calls_per_borrower_per_day: 2
+max_settlement_discount_pct: 20
+severities:
+  DISCLOSURE_LENDER: HIGH          # raised from MEDIUM
+banned_phrases:
+  - "cibil (score )?will be (destroyed|ruined)"

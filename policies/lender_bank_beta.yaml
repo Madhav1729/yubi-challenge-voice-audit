@@ -1,0 +1,7 @@
+policy_id: lender_bank_beta
+extends: base_rbi
+version: "2026.11.1"
+lender_id: bank_beta
+lender_name: "Beta Bank"
+
+max_settlement_discount_pct: 30

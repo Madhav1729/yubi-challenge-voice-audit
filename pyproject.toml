@@ -1,0 +1,14 @@
+[project]
+name = "voice-audit"
+version = "1.0.0"
+description = "Continuous compliance auditor for AI collection voice agents (Yubi Problem 4)"
+requires-python = ">=3.12"
+# Exact pins; the full transitive lock is requirements.lock (installed with --no-deps).
+dependencies = ["pydantic==2.9.2", "PyYAML==6.0.2"]
+
+[project.optional-dependencies]
+test = ["pytest==8.3.3", "hypothesis==6.115.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
